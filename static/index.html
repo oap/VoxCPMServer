@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VoxCPM Studio // M4 Local</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        /* Custom Audio Player Styling */
+        audio::-webkit-media-controls-panel { background-color: #334155; }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-6 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+
+    <div class="max-w-4xl w-full grid grid-cols-1 md:grid-cols-2 gap-8">
+        
+        <div class="glass-panel p-8 rounded-2xl shadow-2xl space-y-6">
+            <div class="flex items-center space-x-3 mb-2">
+                <i class="fa-solid fa-wave-square text-cyan-400 text-2xl"></i>
+                <h1 class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-blue-500">
+                    VoxCPM Studio
+                </h1>
+            </div>
+            <p class="text-xs text-slate-400 uppercase tracking-widest font-semibold">
+                Running locally on Mac Mini M4
+            </p>
+
+            <div class="space-y-2">
+                <label class="text-sm font-medium text-slate-300">1. Reference Voice (WAV)</label>
+                <div class="relative border-2 border-dashed border-slate-600 rounded-lg p-4 hover:border-cyan-500 transition-colors group">
+                    <input type="file" id="refFile" accept=".wav" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                    <div class="text-center pointer-events-none">
+                        <i class="fa-solid fa-upload text-slate-500 group-hover:text-cyan-400 text-xl mb-2"></i>
+                        <p id="fileName" class="text-sm text-slate-400">Click or Drag WAV file here</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <label class="text-sm font-medium text-slate-300">2. What was said in the audio?</label>
+                <input type="text" id="refText" 
+                    value="This is a recording of my voice for cloning purposes."
+                    class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-cyan-500 focus:border-transparent outline-none transition-all placeholder-slate-500">
+            </div>
+
+            <div class="space-y-2">
+                <label class="text-sm font-medium text-slate-300">3. Text to Generate</label>
+                <textarea id="genText" rows="4" 
+                    class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-cyan-500 focus:border-transparent outline-none transition-all placeholder-slate-500"
+                    placeholder="Type what you want the voice to say..."></textarea>
+            </div>
+
+            <button onclick="generateAudio()" id="genBtn"
+                class="w-full bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold py-3 rounded-lg shadow-lg transform transition hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center space-x-2">
+                <span>Generate Audio</span>
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+            </button>
+        </div>
+
+        <div class="glass-panel p-8 rounded-2xl shadow-2xl flex flex-col justify-between relative overflow-hidden">
+            <div class="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-cyan-500 rounded-full opacity-10 blur-3xl pointer-events-none"></div>
+
+            <div>
+                <h2 class="text-xl font-semibold text-slate-200 mb-6">Output</h2>
+                
+                <div id="statusBox" class="hidden flex flex-col items-center justify-center h-48 space-y-4">
+                    <div class="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-cyan-400"></div>
+                    <p class="text-cyan-400 animate-pulse">Inference in progress...</p>
+                </div>
+
+                <div id="resultBox" class="hidden space-y-6">
+                    <div class="bg-slate-800 rounded-xl p-6 border border-slate-700 text-center">
+                        <i class="fa-solid fa-music text-4xl text-slate-600 mb-4"></i>
+                        <audio id="audioPlayer" controls class="w-full mb-4"></audio>
+                        <a id="downloadLink" href="#" class="text-sm text-cyan-400 hover:text-cyan-300 underline">
+                            Download WAV
+                        </a>
+                    </div>
+                    
+                    <div class="bg-slate-800/50 rounded-lg p-4 border border-slate-700/50">
+                        <p class="text-xs text-slate-500 uppercase font-bold mb-2">History Log</p>
+                        <div id="logs" class="text-xs text-green-400 font-mono space-y-1 h-32 overflow-y-auto">
+                            </div>
+                    </div>
+                </div>
+
+                <div id="emptyState" class="flex flex-col items-center justify-center h-64 text-slate-600">
+                    <i class="fa-solid fa-microphone-lines text-6xl mb-4 opacity-20"></i>
+                    <p>Ready to generate</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // File Input UI Logic
+        const fileInput = document.getElementById('refFile');
+        const fileNameDisplay = document.getElementById('fileName');
+        
+        fileInput.addEventListener('change', (e) => {
+            if(e.target.files.length > 0) {
+                fileNameDisplay.textContent = "✅ " + e.target.files[0].name;
+                fileNameDisplay.classList.add('text-cyan-400');
+            } else {
+                // 如果取消选择，恢复默认提示
+                fileNameDisplay.textContent = "Using Default: reference.wav";
+                fileNameDisplay.classList.remove('text-cyan-400');
+                fileNameDisplay.classList.add('text-slate-400');
+            }
+        });
+
+        // 初始化时设置提示
+        fileNameDisplay.textContent = "Default: reference.wav (Click to change)";
+        document.getElementById('refText').placeholder = "Default: Hello! Hello! This is Nico Speaking...";
+        // 清空默认值，这样如果不填就发空字符串给后端，触发后端的默认逻辑
+        document.getElementById('refText').value = ""; 
+
+        // Logger Function
+        function log(msg) {
+            const logDiv = document.getElementById('logs');
+            const entry = document.createElement('div');
+            const time = new Date().toLocaleTimeString().split(' ')[0];
+            entry.textContent = `[${time}] ${msg}`;
+            logDiv.prepend(entry);
+        }
+
+        async function generateAudio() {
+            const text = document.getElementById('genText').value;
+            const refText = document.getElementById('refText').value;
+            const file = document.getElementById('refFile').files[0];
+            
+            // 修改：只检查目标文本是否为空
+            if (!text) {
+                alert("Please enter text to generate!");
+                return;
+            }
+
+            // UI State: Loading
+            document.getElementById('emptyState').classList.add('hidden');
+            document.getElementById('resultBox').classList.add('hidden');
+            document.getElementById('statusBox').classList.remove('hidden');
+            document.getElementById('statusBox').classList.add('flex');
+            document.getElementById('genBtn').disabled = true;
+            document.getElementById('genBtn').classList.add('opacity-50', 'cursor-not-allowed');
+
+            const formData = new FormData();
+            formData.append('text', text);
+            
+            // 修改：只有当用户真的填写了或上传了才添加到 formData
+            // 如果不添加，后端就会收到 null，从而触发默认逻辑
+            if (refText) {
+                formData.append('prompt_text', refText);
+            }
+            if (file) {
+                formData.append('reference_audio', file);
+                log("Using custom voice file...");
+            } else {
+                log("Using default server voice...");
+            }
+
+            try {
+                log("Sending request...");
+                const start = Date.now();
+                
+                const response = await fetch('/generate', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) throw new Error("API Error");
+
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                const duration = ((Date.now() - start) / 1000).toFixed(2);
+
+                log(`Success! Generated in ${duration}s`);
+
+                // UI State: Success
+                const audio = document.getElementById('audioPlayer');
+                const download = document.getElementById('downloadLink');
+                
+                audio.src = url;
+                download.href = url;
+                download.download = `voxcpm_${Date.now()}.wav`;
+                
+                audio.play();
+
+                document.getElementById('statusBox').classList.add('hidden');
+                document.getElementById('statusBox').classList.remove('flex');
+                document.getElementById('resultBox').classList.remove('hidden');
+            } catch (error) {
+                console.error(error);
+                log("Error: " + error.message);
+                alert("Generation failed. Check server console.");
+                document.getElementById('statusBox').classList.add('hidden');
+                document.getElementById('statusBox').classList.remove('flex');
+            } finally {
+                document.getElementById('genBtn').disabled = false;
+                document.getElementById('genBtn').classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+    </script>
+</body>
+</html>
